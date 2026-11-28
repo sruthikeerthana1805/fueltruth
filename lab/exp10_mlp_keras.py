@@ -71,4 +71,5 @@ def run(show=True, epochs=150):
 
 
 if __name__ == "__main__":
-    run()
+    run() 
+    
