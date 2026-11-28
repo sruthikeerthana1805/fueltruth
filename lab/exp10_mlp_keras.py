@@ -21,7 +21,7 @@ from lab.exp05_regression import make_mlr, make_preprocessor
 
 
 def build_model(n_inputs):
-    from tensorflow import keras
+    import keras
     model = keras.Sequential([
         keras.layers.Input(shape=(n_inputs,)),
         keras.layers.Dense(64, activation="relu"),
@@ -33,7 +33,7 @@ def build_model(n_inputs):
 
 
 def run(show=True, epochs=150):
-    from tensorflow import keras
+    import keras
     keras.utils.set_random_seed(0)
     df = trainable(load_fills())
     X, y = df[EXP_NUM + EXP_CAT], df["mileage"].to_numpy()
