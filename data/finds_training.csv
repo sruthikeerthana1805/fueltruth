@@ -1,0 +1,9 @@
+VehicleAge,Fuel,BunkHistory,Riding,Service,Tyres,BadFill
+Old,E20,Suspicious,City,OnTime,OK,Yes
+New,E20,Suspicious,City,OnTime,OK,Yes
+Old,E20,Clean,Highway,OnTime,OK,No
+New,E20,Suspicious,Mixed,OnTime,Low,Yes
+Old,E10,Clean,City,Overdue,OK,No
+New,E20,Suspicious,Highway,OnTime,OK,Yes
+New,Premium,Clean,City,OnTime,OK,No
+Old,E20,Suspicious,City,OnTime,Low,Yes

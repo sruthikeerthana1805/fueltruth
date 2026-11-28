@@ -1,0 +1,31 @@
+bunk_id,bunk_name,area,lat,lon,true_quality
+B01,Kukatpally Fuel Station 1,Kukatpally,17.47919,78.38918,Good
+B02,Ameerpet Fuel Station 1,Ameerpet,17.43852,78.44567,Good
+B03,Madhapur Fuel Station 1,Madhapur,17.44817,78.38468,Bad
+B04,Secunderabad Fuel Station 1,Secunderabad,17.44694,78.50452,Good
+B05,LB Nagar Fuel Station 1,LB Nagar,17.34623,78.56122,Good
+B06,Dilsukhnagar Fuel Station 1,Dilsukhnagar,17.37254,78.51783,Good
+B07,Miyapur Fuel Station 1,Miyapur,17.49975,78.35373,Good
+B08,Bachupally Fuel Station 1,Bachupally,17.55193,78.3636,Good
+B09,Uppal Fuel Station 1,Uppal,17.40432,78.55365,Good
+B10,Mehdipatnam Fuel Station 1,Mehdipatnam,17.40568,78.42996,Good
+B11,Kukatpally Fuel Station 2,Kukatpally,17.49137,78.39678,Good
+B12,Ameerpet Fuel Station 2,Ameerpet,17.44176,78.45112,Good
+B13,Madhapur Fuel Station 2,Madhapur,17.4516,78.39495,Good
+B14,Secunderabad Fuel Station 2,Secunderabad,17.45703,78.49505,Bad
+B15,LB Nagar Fuel Station 2,LB Nagar,17.3416,78.54569,Good
+B16,Dilsukhnagar Fuel Station 2,Dilsukhnagar,17.37373,78.53373,Good
+B17,Miyapur Fuel Station 2,Miyapur,17.49589,78.35468,Good
+B18,Bachupally Fuel Station 2,Bachupally,17.5383,78.3692,Good
+B19,Uppal Fuel Station 2,Uppal,17.41175,78.56345,Bad
+B20,Mehdipatnam Fuel Station 2,Mehdipatnam,17.39058,78.43306,Good
+B21,Kukatpally Fuel Station 3,Kukatpally,17.49573,78.40135,Good
+B22,Ameerpet Fuel Station 3,Ameerpet,17.44447,78.44999,Bad
+B23,Madhapur Fuel Station 3,Madhapur,17.45373,78.39204,Good
+B24,Secunderabad Fuel Station 3,Secunderabad,17.44221,78.50335,Good
+B25,LB Nagar Fuel Station 3,LB Nagar,17.33404,78.54964,Good
+B26,Dilsukhnagar Fuel Station 3,Dilsukhnagar,17.36504,78.51959,Good
+B27,Miyapur Fuel Station 3,Miyapur,17.4946,78.37336,Good
+B28,Bachupally Fuel Station 3,Bachupally,17.53797,78.37175,Good
+B29,Uppal Fuel Station 3,Uppal,17.39234,78.55642,Good
+B30,Mehdipatnam Fuel Station 3,Mehdipatnam,17.3972,78.43589,Good
