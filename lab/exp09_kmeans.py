@@ -22,8 +22,9 @@ MIN_FILLS = 5
 def bunk_table(df=None):
     df = add_diagnostics(df if df is not None else load_fills())
     df["big_drop"] = (df.drop_pct > 10).astype(int)
-    b = df.groupby("bunk_id").agg(fills=("fill_id", "count"), avg_drop=("drop_pct", "mean"),
-                                  drop_std=("drop_pct", "std"), abnormal_rate=("big_drop", "mean")).reset_index()
+    # drop_capped: one extreme report can't make a bunk look bad on its own
+    b = df.groupby("bunk_id").agg(fills=("fill_id", "count"), avg_drop=("drop_capped", "mean"),
+                                  drop_std=("drop_capped", "std"), abnormal_rate=("big_drop", "mean")).reset_index()
     b = b.merge(load_bunks(), on="bunk_id", how="left")
     return b[b.fills >= MIN_FILLS].reset_index(drop=True)
 

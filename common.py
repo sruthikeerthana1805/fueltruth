@@ -22,6 +22,11 @@ DIAG_FEATURES = ["drop_pct", "bunk_avg_drop", "months_since_service",
 
 CAUSES = ["Normal", "Vehicle Service", "Bad Fuel"]
 
+# Every response is kept, but extreme readings (a typo, a partial fill, a real disaster) should not
+# teach the models or flag a bunk on their own:
+TRAIN_RANGE = (5, 120)        # km/l used to TRAIN the expected-mileage models
+DROP_CLIP = (-30, 40)         # one extreme fill counts at most this much in a bunk's rating
+
 
 def load_fills():
     df = pd.read_csv(FILLS_CSV, parse_dates=["date"])
@@ -67,11 +72,17 @@ def add_diagnostics(df, model=None):
     model = model or get_expected_model()
     df["expected_mileage"] = model.predict(df[EXP_NUM + EXP_CAT])
     df["drop_pct"] = (1 - df["mileage"] / df["expected_mileage"]) * 100
-    g = df.groupby("bunk_id")["drop_pct"]
+    df["drop_capped"] = df["drop_pct"].clip(*DROP_CLIP)
+    g = df.groupby("bunk_id")["drop_capped"]
     s, n = g.transform("sum"), g.transform("count")
     # average drop of OTHER fills at the same bunk (so a fill doesn't judge itself)
-    df["bunk_avg_drop"] = np.where(n > 1, (s - df["drop_pct"]) / (n - 1).clip(lower=1), 0.0)
+    df["bunk_avg_drop"] = np.where(n > 1, (s - df["drop_capped"]) / (n - 1).clip(lower=1), 0.0)
     return df
+
+
+def trainable(df):
+    """Rows with a believable km/l - used for training the expected-mileage models."""
+    return df[df["mileage"].between(*TRAIN_RANGE)]
 
 
 def save_fig(fig, name):

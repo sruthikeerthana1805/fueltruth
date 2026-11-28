@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.metrics import mean_absolute_error, r2_score
 from sklearn.model_selection import train_test_split
-from common import EXP_CAT, EXP_NUM, MODEL_DIR, load_fills, save_fig
+from common import EXP_CAT, EXP_NUM, MODEL_DIR, load_fills, save_fig, trainable
 from lab.exp05_regression import make_mlr, make_preprocessor
 
 
@@ -35,7 +35,7 @@ def build_model(n_inputs):
 def run(show=True, epochs=150):
     from tensorflow import keras
     keras.utils.set_random_seed(0)
-    df = load_fills()
+    df = trainable(load_fills())
     X, y = df[EXP_NUM + EXP_CAT], df["mileage"].to_numpy()
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=1)
     prep = make_preprocessor().fit(Xtr)

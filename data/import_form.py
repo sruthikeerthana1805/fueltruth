@@ -21,7 +21,7 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from common import BUNKS_CSV, FILLS_CSV  # noqa: E402
-from places import clean_city, geocode  # noqa: E402
+from places import clean_city, geocode, nice_name  # noqa: E402
 
 FORM_CSV = os.path.join(HERE, "form_responses.csv")
 PRICE = 107.5
@@ -112,28 +112,40 @@ def main(real_only=False):
     seen = set(zip(fills.user_id, fills.date.astype(str), fills.km_driven.round(1), fills.litres.round(2)))
 
     new_rows, new_bunks, skipped = [], [], {"not full tank": 0, "missing numbers": 0,
-                                            "impossible mileage": 0, "already imported": 0}
+                                            "already imported": 0}
+    details = []   # (who, when, what's wrong) for every skipped response
+    unusual = []   # imported, but far outside normal mileage
     for _, f in form.iterrows():
         if "full_tank" in f and str(f["full_tank"]).strip().lower().startswith("no"):
-            skipped["not full tank"] += 1; continue
+            skipped["not full tank"] += 1
+            details.append((f.get("name", "?"), f.get("timestamp", "?"), "not a full-tank-to-full-tank reading")); continue
         try:
             km, litres = float(f["km"]), float(f["litres"])
             year = int(float(f["year"]))
             if np.isnan(km) or np.isnan(litres):
                 raise ValueError
         except (ValueError, TypeError):
-            skipped["missing numbers"] += 1; continue
-        if litres <= 0 or not 3 <= km / litres <= 120:
-            skipped["impossible mileage"] += 1; continue
+            skipped["missing numbers"] += 1
+            details.append((f.get("name", "?"), f.get("timestamp", "?"), "km, litres or year missing")); continue
+        if litres <= 0 or km <= 0:
+            skipped["missing numbers"] += 1
+            details.append((f.get("name", "?"), f.get("timestamp", "?"), "km or litres is 0")); continue
+        if not 5 <= km / litres <= 120:
+            # still imported - FuelTruth answers for every input - but worth a quick check with the rider
+            unusual.append((f.get("name", "?"), f.get("timestamp", "?"),
+                            f"{km:g} km on {litres:g} L = {km / litres:.1f} km per litre"))
 
         uid = rider_id(f.get("name", ""))
-        date = pd.to_datetime(f.get("date", f.get("timestamp")), dayfirst=True, errors="coerce")
+        raw_date = f.get("date", f.get("timestamp"))
+        date = pd.to_datetime(raw_date, format="%Y-%m-%d", errors="coerce")   # Google Forms date question
+        if pd.isna(date):
+            date = pd.to_datetime(str(raw_date).split(" GMT")[0], dayfirst=True, errors="coerce")
         date = (date if pd.notna(date) else pd.Timestamp.today()).date().isoformat()
         if (uid, date, round(km, 1), round(litres, 2)) in seen:
             skipped["already imported"] += 1; continue
 
         city = clean_city(f["city"])
-        area = " ".join(str(f["area"]).split()).title()
+        area = nice_name(f["area"])
         bname = " ".join(str(f["bunk"]).split())       # keep rider's spelling, tidy spaces
         key = (norm(bname), norm(area), city)
         if key not in bunk_key:
@@ -169,6 +181,14 @@ def main(real_only=False):
     for reason, n in skipped.items():
         if n:
             print(f"  skipped {n}: {reason}")
+    if unusual:
+        print("\nImported, but very unusual mileage (maybe ask the rider if the numbers are right):")
+        for who, when, what in unusual:
+            print(f"  - {who} ({when}): {what}")
+    if details:
+        print("\nResponses NOT imported (mileage can't be worked out from them):")
+        for who, when, why in details:
+            print(f"  - {who} ({when}): {why}")
     print(f"Dataset now: {len(fills)} fills ({(~fills.user_id.str.startswith('U')).sum()} real).")
     print("Next: python train_all.py")
 

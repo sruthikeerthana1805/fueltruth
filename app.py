@@ -11,6 +11,10 @@ import os
 import joblib
 import pandas as pd
 import streamlit as st
+try:                                   # browser location ("Use my location" button)
+    from streamlit_js_eval import get_geolocation
+except ImportError:
+    get_geolocation = None
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
@@ -18,7 +22,7 @@ from common import (BUNKS_CSV, DIAG_FEATURES, EXP_CAT, EXP_NUM, FILLS_CSV, MODEL
                     add_diagnostics, load_bunks, load_fills, prepare)
 from lab.exp07_knn import vehicle_table
 from lab.exp09_kmeans import MIN_FILLS, bunk_table, cluster_bunks
-from places import CITIES, geocode
+from places import CITIES, distance_km, geocode, nice_name
 
 st.set_page_config(page_title="FuelTruth", page_icon="⛽", layout="centered",
                    initial_sidebar_state="collapsed")
@@ -77,6 +81,76 @@ def e20_effect(row):
     return (1 - e20 / prem) * 100
 
 
+def location_button(key):
+    """'Use my location' button. Stores (lat, lon) in session_state['user_loc']."""
+    if get_geolocation is None:
+        return
+    if st.button("📍 Use my current location", key=f"locbtn_{key}"):
+        st.session_state["want_loc"] = key
+    if st.session_state.get("want_loc") == key:
+        loc = get_geolocation(component_key=f"geo_{key}")
+        if loc and "coords" in loc:
+            st.session_state["user_loc"] = (loc["coords"]["latitude"], loc["coords"]["longitude"])
+            st.session_state.pop("want_loc", None)
+            st.rerun()
+        elif loc and "error" in loc:
+            st.session_state.pop("want_loc", None)
+            st.info("Location was blocked, so we'll use the area you picked instead.")
+        else:
+            st.caption("Waiting for your browser - click **Allow** if it asks to use your location.")
+
+
+def show_recommendations(origin, origin_label, exclude=None, litres=None, mine=None, expected=None):
+    """Best-rated bunks near `origin` (lat, lon), plus red bunks nearby to avoid."""
+    pins = rated.dropna(subset=["lat", "lon"]).copy()
+    if exclude is not None:
+        pins = pins[pins.bunk_id != exclude]
+    pins["km_away"] = [distance_km(origin[0], origin[1], la, lo) for la, lo in zip(pins.lat, pins.lon)]
+    for radius in (5, 10, 25):                       # widen the search until something is found
+        near = pins[pins.km_away <= radius]
+        good = near[near.rating != "Suspicious"]
+        if len(good):
+            break
+    st.markdown(f"#### ⛽ Best petrol bunks near {origin_label}")
+    if not len(good):
+        st.info("No rated bunks near you yet. Share your results - once a bunk has "
+                f"{MIN_FILLS} reports it gets a rating here.")
+        return
+    good = good.assign(normal=good.avg_drop <= 3)
+    best = good.sort_values(["normal", "km_away"], ascending=[False, True]).head(3)  # normal bunks first, closest first
+    for b in best.itertuples():
+        how = ("riders get **normal mileage** here" if b.avg_drop <= 3
+               else f"riders get about {b.avg_drop:.0f}% less than normal")
+        link = f"https://www.google.com/maps/dir/?api=1&destination={b.lat},{b.lon}"
+        st.markdown(f"🟢 **{b.bunk_name}**, {b.area} · {b.km_away:.1f} km away · {how} "
+                    f"({b.fills} reports) · [Directions]({link})")
+    if litres and mine and expected and mine < expected:
+        extra_km = (expected - mine) * litres
+        st.caption(f"With the same {litres:g} litres you could expect about {extra_km:.0f} km more "
+                   "if the petrol and your vehicle are both fine.")
+    avoid = near[near.rating == "Suspicious"].sort_values("km_away").head(3)
+    if len(avoid):
+        st.markdown("🔴 **Maybe avoid:** " + "; ".join(
+            f"{b.bunk_name} ({b.km_away:.1f} km, riders got ~{b.avg_drop:.0f}% less)" for b in avoid.itertuples()))
+
+
+def origin_for(bunk_id, city, new_bunk=None):
+    """Where to search from: the rider's location, else the bunk they used, else their city."""
+    if st.session_state.get("user_loc"):
+        return st.session_state["user_loc"], "your location"
+    if bunk_id in set(all_bunks.bunk_id):
+        b = all_bunks.set_index("bunk_id").loc[bunk_id]
+        if pd.notna(b.lat):
+            return (b.lat, b.lon), f"{b.area}"
+    if new_bunk:
+        loc = geocode(new_bunk[0], new_bunk[1], city)
+        if loc:
+            return loc, new_bunk[1]
+    if city in CITIES:
+        return CITIES[city], city
+    return None, None
+
+
 # ---------------------------------------------------------------- header
 st.title("⛽ FuelTruth")
 st.markdown("##### Getting less mileage since E20 petrol? Find out if it's **normal**, your **vehicle**, or the **petrol bunk**.")
@@ -103,7 +177,7 @@ with tab_check:
     city = a.selectbox("City", known_cities + [OTHER_CITY],
                        index=known_cities.index("Hyderabad") if "Hyderabad" in known_cities else 0)
     if city == OTHER_CITY:
-        city = b.text_input("City / town name", placeholder="e.g. Nellore").strip().title()
+        city = nice_name(b.text_input("City / town name", placeholder="e.g. Nellore"))
     city_bunks = all_bunks[all_bunks.city == city].sort_values(["area", "bunk_name"])
     options = list(city_bunks.bunk_id) + [NEW_BUNK]
     names = dict(zip(city_bunks.bunk_id, city_bunks.bunk_name + " · " + city_bunks.area))
@@ -113,7 +187,7 @@ with tab_check:
     if bunk_choice == NEW_BUNK:
         a, b = st.columns(2)
         new_name = a.text_input("Bunk name", placeholder="e.g. HP near KPHB metro").strip()
-        new_area = b.text_input("Area", placeholder="e.g. Kukatpally").strip().title()
+        new_area = nice_name(b.text_input("Area", placeholder="e.g. Kukatpally"))
 
     st.markdown("**This fill**")
     a, b, c = st.columns(3)
@@ -168,17 +242,10 @@ with tab_check:
         mine, expected, drop = r.mileage, r.expected_mileage, r.drop_pct
         bunk_name = meta["bunk_name"]
 
-        # ---- 1. are the numbers believable?
-        if mine > expected * 1.6 or mine < expected * 0.3:
-            st.error(f"**These numbers don't look right.** {r.km_driven:.0f} km on {r.litres:g} litres = "
-                     f"**{mine:.1f} km per litre**, but a {r.model} normally gives around **{expected:.0f} km/l**.\n\n"
-                     "Please check the km and the litres (they should be from one full tank to the next).")
-            st.stop()
-
-        # ---- 2. is it abnormally low? (logistic regression + clear threshold)
+        # ---- 1. is it abnormally low? (logistic regression + clear threshold)
         p_low = models["abnormal_logreg"].predict_proba(row[DIAG_FEATURES])[0, 1]
         is_low = drop >= 10 or (drop >= 5 and p_low >= 0.5)   # 10% = ~3x normal fill-to-fill variation
-        # ---- 3. if low: bunk or vehicle? (decision tree) - only if the bunk has enough reports
+        # ---- 2. if low: bunk or vehicle? (decision tree) - only if the bunk has enough reports
         enough = meta["reports"] >= MIN_FILLS
         vehicle_reasons = []
         if r.months_since_service > 6:
@@ -194,15 +261,22 @@ with tab_check:
 
         st.divider()
         c1, c2 = st.columns(2)
-        c1.metric("Your mileage", f"{mine:.1f} km/l")
-        c2.metric(f"A healthy {r.model} should give", f"{expected:.1f} km/l")
-        st.caption(f"'Should give' already includes E20 petrol, your riding ({RIDING_TEXT[r.riding_style]}), "
+        c1.metric(f"You ran on {r.litres:g} litres", f"{r.km_driven:,.0f} km")
+        c2.metric(f"A healthy {r.model} runs on {r.litres:g} litres", f"about {expected * r.litres:,.0f} km")
+        st.caption(f"That's {mine:.1f} km per litre for you vs {expected:.1f} km per litre for a healthy vehicle. "
+                   f"'Healthy' already includes E20 petrol, your riding ({RIDING_TEXT[r.riding_style]}), "
                    f"a {int(r.vehicle_age)}-year-old vehicle and the load you carry.")
 
         if cause == "Normal":
-            st.success("### ✅ Your mileage is normal\n"
-                       + ("It's even a little better than expected. " if drop < 0 else
-                          f"It's only {drop:.0f}% below the ideal - that's normal day-to-day variation. "))
+            if drop < -40:
+                better = (f"You ran **{-drop:.0f}% more** than a typical healthy {r.model} on the same petrol - "
+                          "excellent! (If the tank wasn't filled full both times, mileage can look higher than it "
+                          "really is - full-to-full readings give the most accurate result.)")
+            elif drop < 0:
+                better = "It's even a little better than expected."
+            else:
+                better = f"It's only {drop:.0f}% below the ideal - that's normal day-to-day variation."
+            st.success("### ✅ Your mileage is normal\n" + better)
             if rated.set_index("bunk_id").rating.get(r.bunk_id) == "Suspicious":
                 st.info("Note: other riders often get low mileage at this bunk, but your fill looks fine this time.")
         elif cause == "Bad Fuel":
@@ -238,12 +312,25 @@ with tab_check:
             approx = "" if meta["price_given"] else " (at about ₹105/litre)"
             st.markdown(f"💸 This tank cost you about **₹{extra * r.price_per_litre:.0f} more** than it should have{approx}.")
 
+        if drop >= 50:
+            st.error(f"🚨 **This is a very big drop - {drop:.0f}% below normal.** If the km and litres are right, "
+                     "don't ignore it: it can mean a fuel leak, the bunk filling much less than it billed, or a "
+                     "serious engine problem. Get the vehicle checked soon, and fill at a different bunk next time.")
+
         if r.fuel_type == "E20":
             st.info(f"ℹ️ E20 petrol by itself lowers mileage by about **{e20_effect(row):.0f}%** on a vehicle like yours. "
                     "That part is expected and is already included above.")
         sim = similar_riders_mileage(r.vehicle_type, r.engine_cc, r.vehicle_age)
         st.markdown(f"👥 Riders with vehicles similar to yours average about **{sim:.0f} km/l** "
                     "(all kinds of riding mixed together).")
+
+        st.divider()
+        location_button("result")
+        origin, label = origin_for(r.bunk_id, meta["city"], meta["new_bunk"])
+        if origin:
+            show_recommendations(origin, label, exclude=r.bunk_id if cause == "Bad Fuel" else None,
+                                 litres=r.litres, mine=mine, expected=expected)
+        st.divider()
 
         if st.button("👍 Share this result to help other riders (anonymous)"):
             bunk_id = r.bunk_id
@@ -268,10 +355,25 @@ with tab_bunks:
              f"(a bunk needs at least {MIN_FILLS} reports to get a rating).")
     a, b = st.columns(2)
     cities = sorted(rated.city.dropna().unique())
-    pick_city = a.selectbox("City", cities, index=cities.index("Hyderabad") if "Hyderabad" in cities else 0)
+    default_city = "Hyderabad"
+    pts = rated.dropna(subset=["lat", "lon"])
+    if st.session_state.get("user_loc") and len(pts):    # open the map on the rider's own city
+        la, lo = st.session_state["user_loc"]
+        dist = [distance_km(la, lo, x, y) for x, y in zip(pts.lat, pts.lon)]
+        default_city = pts.city.iloc[dist.index(min(dist))]
+    pick_city = a.selectbox("City", cities, index=cities.index(default_city) if default_city in cities else 0)
     in_city = rated[rated.city == pick_city]
     area = b.selectbox("Area", ["All areas"] + sorted(in_city.area.unique()))
     show = in_city if area == "All areas" else in_city[in_city.area == area]
+
+    location_button("bunks")
+    if st.session_state.get("user_loc"):
+        show_recommendations(st.session_state["user_loc"], "your location")
+    elif area != "All areas":
+        pts = show.dropna(subset=["lat", "lon"])
+        if len(pts):
+            show_recommendations((pts.lat.mean(), pts.lon.mean()), area)
+    st.divider()
 
     colors = {"Good": "#2ca02c", "Average": "#2ca02c", "Suspicious": "#d62728"}
     pins = show.dropna(subset=["lat", "lon"])

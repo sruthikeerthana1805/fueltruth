@@ -22,7 +22,7 @@ from sklearn.metrics import mean_absolute_error, r2_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
-from common import EXP_CAT, EXP_NUM, MODEL_DIR, load_fills, save_fig
+from common import EXP_CAT, EXP_NUM, MODEL_DIR, load_fills, save_fig, trainable
 
 
 def make_preprocessor():
@@ -61,6 +61,7 @@ def make_mlr():
 
 
 def train_mlr(df):
+    df = trainable(df)
     X, y = df[EXP_NUM + EXP_CAT], df["mileage"]
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=1)
     model = make_mlr()

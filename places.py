@@ -7,6 +7,7 @@ or the place isn't found, it falls back to the city centre (slightly shifted so
 pins don't sit on top of each other).
 """
 import json
+import math
 import os
 import random
 import time
@@ -34,9 +35,14 @@ ALIASES = {"bangalore": "Bengaluru", "bengaluru": "Bengaluru", "new delhi": "Del
            "secunderabad": "Hyderabad", "cyberabad": "Hyderabad", "gurgaon": "Gurugram"}
 
 
+def nice_name(text):
+    """Tidy spaces and capitalise words, but keep abbreviations like KPHB / LB / ECIL as typed."""
+    return " ".join(w if w.isupper() else w.capitalize() for w in str(text).split())
+
+
 def clean_city(name):
     name = " ".join(str(name).split())
-    return ALIASES.get(name.lower(), name.title())
+    return ALIASES.get(name.lower(), nice_name(name))
 
 
 # Areas used by the SAMPLE data generator (6 cities)
@@ -111,3 +117,11 @@ def geocode(bunk_name, area, city):
         return None                            # unknown town and offline: no map pin
     lat, lon = CITIES[city]
     return lat + random.uniform(-0.03, 0.03), lon + random.uniform(-0.03, 0.03)
+
+
+def distance_km(lat1, lon1, lat2, lon2):
+    """Straight-line distance between two points on Earth (haversine formula)."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(a))
