@@ -1,31 +1,67 @@
-bunk_id,bunk_name,area,lat,lon,true_quality
-B01,Kukatpally Fuel Station 1,Kukatpally,17.47919,78.38918,Good
-B02,Ameerpet Fuel Station 1,Ameerpet,17.43852,78.44567,Good
-B03,Madhapur Fuel Station 1,Madhapur,17.44817,78.38468,Bad
-B04,Secunderabad Fuel Station 1,Secunderabad,17.44694,78.50452,Good
-B05,LB Nagar Fuel Station 1,LB Nagar,17.34623,78.56122,Good
-B06,Dilsukhnagar Fuel Station 1,Dilsukhnagar,17.37254,78.51783,Good
-B07,Miyapur Fuel Station 1,Miyapur,17.49975,78.35373,Good
-B08,Bachupally Fuel Station 1,Bachupally,17.55193,78.3636,Good
-B09,Uppal Fuel Station 1,Uppal,17.40432,78.55365,Good
-B10,Mehdipatnam Fuel Station 1,Mehdipatnam,17.40568,78.42996,Good
-B11,Kukatpally Fuel Station 2,Kukatpally,17.49137,78.39678,Good
-B12,Ameerpet Fuel Station 2,Ameerpet,17.44176,78.45112,Good
-B13,Madhapur Fuel Station 2,Madhapur,17.4516,78.39495,Good
-B14,Secunderabad Fuel Station 2,Secunderabad,17.45703,78.49505,Bad
-B15,LB Nagar Fuel Station 2,LB Nagar,17.3416,78.54569,Good
-B16,Dilsukhnagar Fuel Station 2,Dilsukhnagar,17.37373,78.53373,Good
-B17,Miyapur Fuel Station 2,Miyapur,17.49589,78.35468,Good
-B18,Bachupally Fuel Station 2,Bachupally,17.5383,78.3692,Good
-B19,Uppal Fuel Station 2,Uppal,17.41175,78.56345,Bad
-B20,Mehdipatnam Fuel Station 2,Mehdipatnam,17.39058,78.43306,Good
-B21,Kukatpally Fuel Station 3,Kukatpally,17.49573,78.40135,Good
-B22,Ameerpet Fuel Station 3,Ameerpet,17.44447,78.44999,Bad
-B23,Madhapur Fuel Station 3,Madhapur,17.45373,78.39204,Good
-B24,Secunderabad Fuel Station 3,Secunderabad,17.44221,78.50335,Good
-B25,LB Nagar Fuel Station 3,LB Nagar,17.33404,78.54964,Good
-B26,Dilsukhnagar Fuel Station 3,Dilsukhnagar,17.36504,78.51959,Good
-B27,Miyapur Fuel Station 3,Miyapur,17.4946,78.37336,Good
-B28,Bachupally Fuel Station 3,Bachupally,17.53797,78.37175,Good
-B29,Uppal Fuel Station 3,Uppal,17.39234,78.55642,Good
-B30,Mehdipatnam Fuel Station 3,Mehdipatnam,17.3972,78.43589,Good
+bunk_id,bunk_name,area,city,lat,lon,true_quality
+B01,Kukatpally Fuel Station 1,Kukatpally,Hyderabad,17.49663,78.39336,Good
+B02,Kukatpally Fuel Station 2,Kukatpally,Hyderabad,17.4993,78.40524,Bad
+B03,Ameerpet Fuel Station 1,Ameerpet,Hyderabad,17.42579,78.44039,Good
+B04,Ameerpet Fuel Station 2,Ameerpet,Hyderabad,17.43827,78.4463,Good
+B05,Madhapur Fuel Station 1,Madhapur,Hyderabad,17.4482,78.38638,Good
+B06,Madhapur Fuel Station 2,Madhapur,Hyderabad,17.45358,78.39617,Good
+B07,Secunderabad Fuel Station 1,Secunderabad,Hyderabad,17.4403,78.50506,Good
+B08,Secunderabad Fuel Station 2,Secunderabad,Hyderabad,17.44271,78.49314,Good
+B09,LB Nagar Fuel Station 1,LB Nagar,Hyderabad,17.34791,78.54645,Good
+B10,LB Nagar Fuel Station 2,LB Nagar,Hyderabad,17.35097,78.5519,Bad
+B11,Uppal Fuel Station 1,Uppal,Hyderabad,17.40469,78.55501,Good
+B12,Uppal Fuel Station 2,Uppal,Hyderabad,17.41314,78.55817,Good
+B13,Miyapur Fuel Station 1,Miyapur,Hyderabad,17.49423,78.35929,Good
+B14,Miyapur Fuel Station 2,Miyapur,Hyderabad,17.49999,78.36359,Good
+B15,Bachupally Fuel Station 1,Bachupally,Hyderabad,17.54738,78.36658,Good
+B16,Bachupally Fuel Station 2,Bachupally,Hyderabad,17.55775,78.36156,Good
+B17,Koramangala Fuel Station 1,Koramangala,Bengaluru,12.93213,77.61962,Good
+B18,Koramangala Fuel Station 2,Koramangala,Bengaluru,12.9389,77.63127,Bad
+B19,Whitefield Fuel Station 1,Whitefield,Bengaluru,12.96912,77.74496,Good
+B20,Whitefield Fuel Station 2,Whitefield,Bengaluru,12.96485,77.7539,Good
+B21,Indiranagar Fuel Station 1,Indiranagar,Bengaluru,12.98286,77.64406,Good
+B22,Indiranagar Fuel Station 2,Indiranagar,Bengaluru,12.97441,77.64219,Good
+B23,Jayanagar Fuel Station 1,Jayanagar,Bengaluru,12.9257,77.59511,Good
+B24,Jayanagar Fuel Station 2,Jayanagar,Bengaluru,12.93023,77.59514,Good
+B25,Hebbal Fuel Station 1,Hebbal,Bengaluru,13.03987,77.59741,Good
+B26,Hebbal Fuel Station 2,Hebbal,Bengaluru,13.03753,77.60079,Good
+B27,T Nagar Fuel Station 1,T Nagar,Chennai,13.03306,80.23218,Good
+B28,T Nagar Fuel Station 2,T Nagar,Chennai,13.03898,80.23027,Bad
+B29,Velachery Fuel Station 1,Velachery,Chennai,12.97985,80.22697,Good
+B30,Velachery Fuel Station 2,Velachery,Chennai,12.97631,80.22381,Good
+B31,Anna Nagar Fuel Station 1,Anna Nagar,Chennai,13.0749,80.20809,Good
+B32,Anna Nagar Fuel Station 2,Anna Nagar,Chennai,13.08598,80.21362,Bad
+B33,Tambaram Fuel Station 1,Tambaram,Chennai,12.92917,80.10476,Good
+B34,Tambaram Fuel Station 2,Tambaram,Chennai,12.92281,80.09723,Good
+B35,Adyar Fuel Station 1,Adyar,Chennai,13.00635,80.25535,Good
+B36,Adyar Fuel Station 2,Adyar,Chennai,12.99355,80.2497,Bad
+B37,Andheri Fuel Station 1,Andheri,Mumbai,19.10808,72.87268,Bad
+B38,Andheri Fuel Station 2,Andheri,Mumbai,19.11445,72.87384,Good
+B39,Dadar Fuel Station 1,Dadar,Mumbai,19.01524,72.84875,Good
+B40,Dadar Fuel Station 2,Dadar,Mumbai,19.02155,72.84594,Good
+B41,Thane Fuel Station 1,Thane,Mumbai,19.22104,72.97413,Good
+B42,Thane Fuel Station 2,Thane,Mumbai,19.21612,72.97581,Good
+B43,Bandra Fuel Station 1,Bandra,Mumbai,19.05242,72.83242,Good
+B44,Bandra Fuel Station 2,Bandra,Mumbai,19.05678,72.82957,Good
+B45,Powai Fuel Station 1,Powai,Mumbai,19.12048,72.90868,Good
+B46,Powai Fuel Station 2,Powai,Mumbai,19.12159,72.90541,Good
+B47,Connaught Place Fuel Station 1,Connaught Place,Delhi,28.62896,77.21622,Good
+B48,Connaught Place Fuel Station 2,Connaught Place,Delhi,28.62138,77.20802,Good
+B49,Dwarka Fuel Station 1,Dwarka,Delhi,28.58416,77.04002,Good
+B50,Dwarka Fuel Station 2,Dwarka,Delhi,28.5945,77.04057,Good
+B51,Rohini Fuel Station 1,Rohini,Delhi,28.74723,77.0643,Good
+B52,Rohini Fuel Station 2,Rohini,Delhi,28.74736,77.06093,Good
+B53,Lajpat Nagar Fuel Station 1,Lajpat Nagar,Delhi,28.5621,77.24207,Good
+B54,Lajpat Nagar Fuel Station 2,Lajpat Nagar,Delhi,28.562,77.24127,Good
+B55,Karol Bagh Fuel Station 1,Karol Bagh,Delhi,28.65694,77.18054,Good
+B56,Karol Bagh Fuel Station 2,Karol Bagh,Delhi,28.65451,77.19233,Good
+B57,Kothrud Fuel Station 1,Kothrud,Pune,18.50384,73.79902,Good
+B58,Kothrud Fuel Station 2,Kothrud,Pune,18.50783,73.80452,Good
+B59,Hinjewadi Fuel Station 1,Hinjewadi,Pune,18.5927,73.73903,Good
+B60,Hinjewadi Fuel Station 2,Hinjewadi,Pune,18.60091,73.73746,Good
+B61,Viman Nagar Fuel Station 1,Viman Nagar,Pune,18.56176,73.91538,Good
+B62,Viman Nagar Fuel Station 2,Viman Nagar,Pune,18.56922,73.92246,Bad
+B63,Hadapsar Fuel Station 1,Hadapsar,Pune,18.51391,73.92814,Good
+B64,Hadapsar Fuel Station 2,Hadapsar,Pune,18.51768,73.91887,Good
+B65,Shivajinagar Fuel Station 1,Shivajinagar,Pune,18.52696,73.84194,Good
+B66,Shivajinagar Fuel Station 2,Shivajinagar,Pune,18.52846,73.83924,Good

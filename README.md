@@ -91,9 +91,13 @@ Each prints its output, and charts are saved in `outputs/`.
 
 ## Data
 
-* `data/fill_logs.csv`: 1,570 **sample (simulated)** fills from 70 riders, 12 common vehicles,
-  30 petrol bunks in Hyderabad. The bunk names are **made up**. 4 bunks were secretly made "bad"
-  in the simulation, and K-Means finds all 4, which shows the method works.
+* `data/fill_logs.csv`: 3,539 **sample (simulated)** fills from 160 riders, 12 common vehicles,
+  66 petrol bunks in 6 cities (Hyderabad, Bengaluru, Chennai, Mumbai, Delhi, Pune). The bunk names
+  are **made up**. 8 bunks were secretly made "bad" in the simulation, and K-Means finds all 8,
+  which shows the method works.
+* **Works for any city in India.** Riders pick their city (or type any town) and can add a bunk
+  that isn't listed. `places.py` finds it on the map using OpenStreetMap; if the location can't be
+  found, the bunk still works, it just has no map pin.
 * **Making it real:** create a Google Form with the same questions and ask friends and family
   to log every full-tank fill for a month. Add the rows to `fill_logs.csv`, then run
   `python train_all.py`. The website's "Share this result" button also adds rows.

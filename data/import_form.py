@@ -21,18 +21,10 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from common import BUNKS_CSV, FILLS_CSV  # noqa: E402
+from places import clean_city, geocode  # noqa: E402
 
 FORM_CSV = os.path.join(HERE, "form_responses.csv")
 PRICE = 107.5
-
-AREAS = {
-    "Kukatpally": (17.4948, 78.3996), "Ameerpet": (17.4375, 78.4482),
-    "Madhapur": (17.4483, 78.3915), "Secunderabad": (17.4399, 78.4983),
-    "LB Nagar": (17.3457, 78.5522), "Dilsukhnagar": (17.3688, 78.5247),
-    "Miyapur": (17.4968, 78.3614), "Bachupally": (17.5449, 78.3640),
-    "Uppal": (17.4058, 78.5591), "Mehdipatnam": (17.3959, 78.4312),
-}
-HYD_CENTRE = (17.3850, 78.4867)
 
 KNOWN_VEHICLES = {  # model: (type, engine cc)
     "Hero Splendor Plus": ("Bike", 97), "Honda Shine 125": ("Bike", 124),
@@ -49,7 +41,7 @@ RIDING = {"mix": "Mixed", "highway": "Highway", "city": "City"}   # "mix" first:
 QUESTIONS = {
     "timestamp": "timestamp", "your name": "name", "vehicle model": "model",
     "other vehicle": "other_vehicle", "vehicle type": "vehicle_type", "year": "year",
-    "date of": "date", "bunk name": "bunk", "area": "area", "petrol type": "fuel",
+    "date of": "date", "bunk name": "bunk", "city": "city", "area": "area", "petrol type": "fuel",
     "km on": "km", "litres": "litres", "where did you": "riding", "pillion": "pillion",
     "last service": "service", "tyre": "tyre", "full tank": "full_tank",
 }
@@ -63,7 +55,7 @@ def map_columns(df):
             if key in low and field not in cols.values():
                 cols[c] = field
                 break
-    missing = {"model", "year", "km", "litres", "bunk", "area"} - set(cols.values())
+    missing = {"model", "year", "km", "litres", "bunk", "area", "city"} - set(cols.values())
     if missing:
         sys.exit(f"Could not find these questions in the CSV: {missing}\n"
                  f"Columns found: {list(df.columns)}")
@@ -114,11 +106,10 @@ def main(real_only=False):
         fills = fills[~fills.user_id.str.startswith("U")]
         bunks = bunks[bunks.bunk_id.isin(fills.bunk_id)]
 
-    bunk_key = {(norm(n), a): b for n, a, b in zip(bunks.bunk_name, bunks.area, bunks.bunk_id)}
+    bunk_key = {(norm(n), norm(a), c): b for n, a, c, b in zip(bunks.bunk_name, bunks.area, bunks.city, bunks.bunk_id)}
     next_bunk = 1 + max([int(b[1:]) for b in bunks.bunk_id] or [0])
     next_fill = 1 + int(fills.fill_id.max() if len(fills) else 0)
     seen = set(zip(fills.user_id, fills.date.astype(str), fills.km_driven.round(1), fills.litres.round(2)))
-    rng = np.random.default_rng(0)
 
     new_rows, new_bunks, skipped = [], [], {"not full tank": 0, "missing numbers": 0,
                                             "impossible mileage": 0, "already imported": 0}
@@ -141,17 +132,18 @@ def main(real_only=False):
         if (uid, date, round(km, 1), round(litres, 2)) in seen:
             skipped["already imported"] += 1; continue
 
-        area = str(f["area"]).strip()
-        area = area if area in AREAS else "Other"
+        city = clean_city(f["city"])
+        area = " ".join(str(f["area"]).split()).title()
         bname = " ".join(str(f["bunk"]).split())       # keep rider's spelling, tidy spaces
-        key = (norm(bname), area)
+        key = (norm(bname), norm(area), city)
         if key not in bunk_key:
-            lat, lon = AREAS.get(area, HYD_CENTRE)
+            loc = geocode(bname, area, city)            # OpenStreetMap lookup (needs internet)
             bid = f"B{next_bunk:02d}"; next_bunk += 1
             bunk_key[key] = bid
-            new_bunks.append({"bunk_id": bid, "bunk_name": bname, "area": area,
-                              "lat": round(lat + rng.normal(0, 0.006), 5),
-                              "lon": round(lon + rng.normal(0, 0.006), 5), "true_quality": "Unknown"})
+            new_bunks.append({"bunk_id": bid, "bunk_name": bname, "area": area, "city": city,
+                              "lat": round(loc[0], 5) if loc else None,
+                              "lon": round(loc[1], 5) if loc else None, "true_quality": "Unknown"})
+            print(f"  new bunk: {bname}, {area}, {city}" + ("" if loc else "  (location not found - no map pin)"))
 
         model, vtype, cc = vehicle_info(f)
         new_rows.append({

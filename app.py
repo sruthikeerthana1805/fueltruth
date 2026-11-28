@@ -1,5 +1,5 @@
 """
-FuelTruth - website for everyday riders
+FuelTruth - website for everyday riders (any city in India)
 Run:  streamlit run app.py
 
 (The 10 lab programs are NOT part of the website. Run them from the terminal:
@@ -9,26 +9,28 @@ import importlib
 import os
 
 import joblib
-import numpy as np
 import pandas as pd
 import streamlit as st
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
-from common import (DIAG_FEATURES, EXP_CAT, EXP_NUM, FILLS_CSV, MODEL_DIR,
+from common import (BUNKS_CSV, DIAG_FEATURES, EXP_CAT, EXP_NUM, FILLS_CSV, MODEL_DIR,
                     add_diagnostics, load_bunks, load_fills, prepare)
 from lab.exp07_knn import vehicle_table
-from lab.exp09_kmeans import bunk_table, cluster_bunks
+from lab.exp09_kmeans import MIN_FILLS, bunk_table, cluster_bunks
+from places import CITIES, geocode
 
 st.set_page_config(page_title="FuelTruth", page_icon="⛽", layout="centered",
                    initial_sidebar_state="collapsed")
 
-PRICE = 107.5
 SERVICE = {"Less than 3 months ago": 1.5, "3 to 6 months ago": 4.5,
            "6 to 12 months ago": 9.0, "More than a year ago": 14.0}
 RIDING = {"Mostly city traffic": "City", "Mix of city and open roads": "Mixed", "Mostly highway": "Highway"}
+RIDING_TEXT = {v: k.lower() for k, v in RIDING.items()}
 FUEL = {"Normal petrol (E20)": "E20", "Premium / power petrol": "Premium"}
 RATING_TEXT = {"Good": "🟢 Good", "Average": "🟢 Good", "Suspicious": "🔴 Many low-mileage reports"}
+NEW_BUNK = "➕ My petrol bunk isn't in the list"
+OTHER_CITY = "Other city / town"
 
 
 # ---------------------------------------------------------------- loading
@@ -46,14 +48,13 @@ def get_models():
 def get_data():
     raw = load_fills()
     fills = add_diagnostics(raw, get_models()["expected_mlr"])
-    bunks, _ = cluster_bunks(bunk_table(raw))
-    vehicles = vehicle_table(raw)
-    return fills, bunks, vehicles
+    bunks = load_bunks()
+    rated, _ = cluster_bunks(bunk_table(raw))
+    return fills, bunks, rated, vehicle_table(raw)
 
 
 models = get_models()
-fills, rated, vehicles = get_data()
-all_bunks = load_bunks()
+fills, all_bunks, rated, vehicles = get_data()
 catalog = (fills.groupby("model").agg(vehicle_type=("vehicle_type", "first"), engine_cc=("engine_cc", "first"))
            .reset_index().sort_values(["vehicle_type", "model"]))
 
@@ -70,8 +71,7 @@ def similar_riders_mileage(vtype, cc, age, k=5):
 
 def e20_effect(row):
     """How much E20 alone lowers mileage for this vehicle vs premium petrol (from the model)."""
-    m = models["expected_mlr"]
-    X = row[EXP_NUM + EXP_CAT]
+    m, X = models["expected_mlr"], row[EXP_NUM + EXP_CAT]
     e20 = m.predict(X.assign(fuel_type="E20", fuel_ready="E20_" + X.e20_ready))[0]
     prem = m.predict(X.assign(fuel_type="Premium", fuel_ready="Premium_" + X.e20_ready))[0]
     return (1 - e20 / prem) * 100
@@ -80,84 +80,123 @@ def e20_effect(row):
 # ---------------------------------------------------------------- header
 st.title("⛽ FuelTruth")
 st.markdown("##### Getting less mileage since E20 petrol? Find out if it's **normal**, your **vehicle**, or the **petrol bunk**.")
-
 tab_check, tab_bunks, tab_how = st.tabs(["Check my mileage", "Petrol bunks", "How it works"])
 
 # ================================================================ CHECK
 with tab_check:
     with st.expander("📏 How do I measure my mileage? (2 minutes)"):
-        st.markdown("1. Fill the tank **full** and set your **trip meter to 0**.\n"
+        st.markdown("1. Fill the tank **full**. Note the **odometer** reading (or set the trip meter to 0).\n"
                     "2. Ride normally for a few days.\n"
-                    "3. Fill the tank **full** again. Note the **trip meter km** and the **litres** you just filled.\n"
-                    "4. Enter those two numbers below.")
+                    "3. Fill the tank **full** again. Km driven = new odometer − old odometer. "
+                    "Litres = what the bunk just filled.\n"
+                    "4. Enter those numbers below.")
 
-    with st.form("check"):
-        st.markdown("**Your vehicle**")
-        a, b = st.columns([2, 1])
-        label = {r.model: f"{r.model}  ({r.vehicle_type.lower()})" for r in catalog.itertuples()}
-        model_name = a.selectbox("Vehicle", catalog.model, format_func=lambda m: label[m])
-        year = b.number_input("Year bought", 2005, 2026, 2020)
+    st.markdown("**Your vehicle**")
+    a, b = st.columns([2, 1])
+    label = {r.model: f"{r.model}  ({r.vehicle_type.lower()})" for r in catalog.itertuples()}
+    model_name = a.selectbox("Vehicle", catalog.model, format_func=lambda m: label[m])
+    year = b.number_input("Year bought", 2005, 2026, 2020)
 
-        st.markdown("**This fill**")
+    st.markdown("**Where did you fill?**")
+    a, b = st.columns(2)
+    known_cities = sorted(set(all_bunks.city) | set(CITIES))
+    city = a.selectbox("City", known_cities + [OTHER_CITY],
+                       index=known_cities.index("Hyderabad") if "Hyderabad" in known_cities else 0)
+    if city == OTHER_CITY:
+        city = b.text_input("City / town name", placeholder="e.g. Nellore").strip().title()
+    city_bunks = all_bunks[all_bunks.city == city].sort_values(["area", "bunk_name"])
+    options = list(city_bunks.bunk_id) + [NEW_BUNK]
+    names = dict(zip(city_bunks.bunk_id, city_bunks.bunk_name + " · " + city_bunks.area))
+    bunk_choice = st.selectbox("Petrol bunk", options, format_func=lambda x: names.get(x, x),
+                               index=0 if len(city_bunks) else len(options) - 1)
+    new_name = new_area = ""
+    if bunk_choice == NEW_BUNK:
         a, b = st.columns(2)
-        km = a.number_input("Km on trip meter", min_value=1.0, max_value=2000.0, value=None,
-                            placeholder="e.g. 180")
-        litres = b.number_input("Litres filled", min_value=0.2, max_value=70.0, value=None,
-                                placeholder="e.g. 4.5", step=0.1)
-        bunk_label = dict(zip(all_bunks.bunk_id, all_bunks.bunk_name))
-        bunk_id = a.selectbox("Petrol bunk", all_bunks.bunk_id, format_func=lambda x: bunk_label[x])
-        fuel = b.selectbox("Petrol type", list(FUEL))
+        new_name = a.text_input("Bunk name", placeholder="e.g. HP near KPHB metro").strip()
+        new_area = b.text_input("Area", placeholder="e.g. Kukatpally").strip().title()
 
-        st.markdown("**A few quick questions**")
-        a, b = st.columns(2)
-        riding = a.selectbox("Where do you ride?", list(RIDING))
-        service = b.selectbox("Last service", list(SERVICE))
-        pillion = a.radio("Usually with a pillion / full car?", ["No", "Yes"], horizontal=True)
-        tyre = b.radio("Tyre air checked in the last 2 weeks?", ["Yes", "No"], horizontal=True)
-        submitted = st.form_submit_button("Check my mileage", type="primary", width="stretch")
+    st.markdown("**This fill**")
+    a, b, c = st.columns(3)
+    km = a.number_input("Km driven", min_value=1.0, max_value=2000.0, value=None, placeholder="e.g. 180")
+    litres = b.number_input("Litres filled", min_value=0.2, max_value=70.0, value=None,
+                            placeholder="e.g. 4.5", step=0.1)
+    price = c.number_input("Price per litre (₹)", min_value=50.0, max_value=200.0, value=None,
+                           placeholder="from your bill", help="Shown on the bunk's meter or bill")
+    fuel = st.radio("Petrol type", list(FUEL), horizontal=True)
 
-    if submitted:
+    st.markdown("**A few quick questions**")
+    a, b = st.columns(2)
+    riding = a.selectbox("Where do you ride?", list(RIDING))
+    service = b.selectbox("Last service", list(SERVICE))
+    pillion = a.radio("Usually with a pillion / full car?", ["No", "Yes"], horizontal=True)
+    tyre = b.radio("Tyre air checked in the last 2 weeks?", ["Yes", "No"], horizontal=True)
+
+    if st.button("Check my mileage", type="primary", width="stretch"):
+        problems = []
         if not km or not litres:
-            st.warning("Please enter both the km and the litres.")
-            st.stop()
-        info = catalog[catalog.model == model_name].iloc[0]
-        row = prepare(pd.DataFrame([{
-            "fill_id": int(fills.fill_id.max()) + 1, "user_id": "WEB", "vehicle_type": info.vehicle_type,
-            "model": model_name, "engine_cc": int(info.engine_cc), "vehicle_year": int(year),
-            "date": pd.Timestamp.today().normalize(), "bunk_id": bunk_id, "fuel_type": FUEL[fuel],
-            "litres": float(litres), "km_driven": float(km), "price_per_litre": PRICE, "odometer": 0,
-            "riding_style": RIDING[riding], "load": "Loaded" if pillion == "Yes" else "Solo",
-            "months_since_service": SERVICE[service], "tyre_ok": tyre}]))
-        row["expected_mileage"] = models["expected_mlr"].predict(row[EXP_NUM + EXP_CAT])
-        row["drop_pct"] = (1 - row.mileage / row.expected_mileage) * 100
-        here = fills[fills.bunk_id == bunk_id]
-        row["bunk_avg_drop"] = here.drop_pct.mean() if len(here) else 0.0
-        st.session_state["result"] = row
+            problems.append("the km and the litres")
+        if not city:
+            problems.append("your city")
+        if bunk_choice == NEW_BUNK and not (new_name and new_area):
+            problems.append("the bunk name and area")
+        if problems:
+            st.session_state.pop("result", None)
+            st.warning("Please enter " + " and ".join(problems) + ".")
+        else:
+            info = catalog[catalog.model == model_name].iloc[0]
+            row = prepare(pd.DataFrame([{
+                "fill_id": int(fills.fill_id.max()) + 1, "user_id": "WEB", "vehicle_type": info.vehicle_type,
+                "model": model_name, "engine_cc": int(info.engine_cc), "vehicle_year": int(year),
+                "date": pd.Timestamp.today().normalize(),
+                "bunk_id": bunk_choice if bunk_choice != NEW_BUNK else "NEW",
+                "fuel_type": FUEL[fuel], "litres": float(litres), "km_driven": float(km),
+                "price_per_litre": float(price or 105.0), "odometer": 0,
+                "riding_style": RIDING[riding], "load": "Loaded" if pillion == "Yes" else "Solo",
+                "months_since_service": SERVICE[service], "tyre_ok": tyre}]))
+            row["expected_mileage"] = models["expected_mlr"].predict(row[EXP_NUM + EXP_CAT])
+            row["drop_pct"] = (1 - row.mileage / row.expected_mileage) * 100
+            here = fills[fills.bunk_id == row.bunk_id.iloc[0]]
+            row["bunk_avg_drop"] = here.drop_pct.mean() if len(here) else 0.0
+            st.session_state["result"] = row
+            st.session_state["result_meta"] = {"reports": len(here), "city": city, "price_given": bool(price),
+                                               "bunk_name": names.get(bunk_choice, new_name),
+                                               "new_bunk": (new_name, new_area) if bunk_choice == NEW_BUNK else None}
 
     if "result" in st.session_state:
-        row = st.session_state["result"]
+        row, meta = st.session_state["result"], st.session_state["result_meta"]
         r = row.iloc[0]
         mine, expected, drop = r.mileage, r.expected_mileage, r.drop_pct
-        vname = r.model
+        bunk_name = meta["bunk_name"]
 
         # ---- 1. are the numbers believable?
         if mine > expected * 1.6 or mine < expected * 0.3:
             st.error(f"**These numbers don't look right.** {r.km_driven:.0f} km on {r.litres:g} litres = "
-                     f"**{mine:.1f} km per litre**, but a {vname} normally gives around **{expected:.0f} km/l**.\n\n"
-                     "Please check the trip meter km and the litres (they should be from one full tank to the next).")
+                     f"**{mine:.1f} km per litre**, but a {r.model} normally gives around **{expected:.0f} km/l**.\n\n"
+                     "Please check the km and the litres (they should be from one full tank to the next).")
             st.stop()
 
         # ---- 2. is it abnormally low? (logistic regression + clear threshold)
         p_low = models["abnormal_logreg"].predict_proba(row[DIAG_FEATURES])[0, 1]
-        is_low = (drop >= 5 and p_low >= 0.5) or drop >= 20
-        # ---- 3. if low: bunk or vehicle? (decision tree)
-        cause = models["cause_tree"].predict(row[DIAG_FEATURES])[0] if is_low else "Normal"
+        is_low = drop >= 10 or (drop >= 5 and p_low >= 0.5)   # 10% = ~3x normal fill-to-fill variation
+        # ---- 3. if low: bunk or vehicle? (decision tree) - only if the bunk has enough reports
+        enough = meta["reports"] >= MIN_FILLS
+        vehicle_reasons = []
+        if r.months_since_service > 6:
+            vehicle_reasons.append("your last service was a while ago")
+        if r.tyre_ok == "No":
+            vehicle_reasons.append("tyre air hasn't been checked recently (low air = lower mileage)")
+        if not is_low:
+            cause = "Normal"
+        elif enough:
+            cause = models["cause_tree"].predict(row[DIAG_FEATURES])[0]
+        else:
+            cause = "Vehicle Service" if vehicle_reasons else "Unclear"
 
         st.divider()
         c1, c2 = st.columns(2)
         c1.metric("Your mileage", f"{mine:.1f} km/l")
-        c2.metric(f"A healthy {vname} should give", f"{expected:.1f} km/l")
-        st.caption(f"'Should give' already includes E20 petrol, your riding ({ {v: k for k, v in RIDING.items()}[r.riding_style].lower()}), "
+        c2.metric(f"A healthy {r.model} should give", f"{expected:.1f} km/l")
+        st.caption(f"'Should give' already includes E20 petrol, your riding ({RIDING_TEXT[r.riding_style]}), "
                    f"a {int(r.vehicle_age)}-year-old vehicle and the load you carry.")
 
         if cause == "Normal":
@@ -166,34 +205,38 @@ with tab_check:
                           f"It's only {drop:.0f}% below the ideal - that's normal day-to-day variation. "))
             if rated.set_index("bunk_id").rating.get(r.bunk_id) == "Suspicious":
                 st.info("Note: other riders often get low mileage at this bunk, but your fill looks fine this time.")
-        else:
-            others = r.bunk_avg_drop
-            if cause == "Bad Fuel":
-                st.error(f"### ⚠️ {drop:.0f}% lower than it should be\n"
-                         "**Most likely reason: the petrol from this bunk.**\n\n"
-                         f"Other riders who filled at **{bunk_label[r.bunk_id]}** also got about "
-                         f"**{others:.0f}% less** mileage than normal, while nothing points to a problem with your vehicle.")
-                st.markdown("**What you can do**\n"
-                            "- Fill at a different bunk next time and compare.\n"
-                            "- You can ask any petrol bunk to show the **5-litre measure check** and the "
-                            "**filter paper test** - they are required to do this on request.\n"
-                            "- If you're sure something is wrong, complain to the oil company's helpline.")
-            else:
-                reasons = []
-                if r.months_since_service > 6:
-                    reasons.append("your last service was a while ago")
-                if r.tyre_ok == "No":
-                    reasons.append("tyre air hasn't been checked recently (low air = lower mileage)")
-                why = (" - " + " and ".join(reasons)) if reasons else ""
-                st.warning(f"### 🔧 {drop:.0f}% lower than it should be\n"
-                           f"**Most likely reason: your vehicle{why}.**\n\n"
-                           f"Other riders get normal mileage at {bunk_label[r.bunk_id]}, so the petrol is probably fine.")
-                st.markdown("**What you can do**\n"
-                            "- Check tyre air (free at most bunks).\n"
-                            "- Get the vehicle serviced - air filter, spark plug and chain/engine oil all affect mileage.\n"
-                            "- Check again after the next full tank.")
+        elif cause == "Bad Fuel":
+            st.error(f"### ⚠️ {drop:.0f}% lower than it should be\n"
+                     "**Most likely reason: the petrol from this bunk.**\n\n"
+                     f"Other riders who filled at **{bunk_name}** also got about **{r.bunk_avg_drop:.0f}% less** "
+                     "mileage than normal, while nothing points to a problem with your vehicle.")
+            st.markdown("**What you can do**\n"
+                        "- Fill at a different bunk next time and compare.\n"
+                        "- You can ask any petrol bunk to show the **5-litre measure check** and the "
+                        "**filter paper test** - they are required to do this on request.\n"
+                        "- If you're sure something is wrong, complain to the oil company's helpline.")
+        elif cause == "Vehicle Service":
+            why = (" - " + " and ".join(vehicle_reasons)) if vehicle_reasons else ""
+            others = (f"Other riders get normal mileage at {bunk_name}, so the petrol is probably fine."
+                      if enough else "")
+            st.warning(f"### 🔧 {drop:.0f}% lower than it should be\n"
+                       f"**Most likely reason: your vehicle{why}.**\n\n{others}")
+            st.markdown("**What you can do**\n"
+                        "- Check tyre air (free at most bunks).\n"
+                        "- Get the vehicle serviced - air filter, spark plug and chain/engine oil all affect mileage.\n"
+                        "- Check again after the next full tank.")
+        else:  # Unclear: low mileage, new bunk, vehicle looks fine
+            st.warning(f"### 🤔 {drop:.0f}% lower than it should be\n"
+                       f"**Not enough riders have reported {bunk_name} yet**, so we can't tell yet whether it's "
+                       "the petrol. Your vehicle answers don't point to a problem.")
+            st.markdown("**What you can do**\n"
+                        "- Fill your next tank at a 🟢 bunk (see the *Petrol bunks* tab) and check again.\n"
+                        "- If the next tank is normal, this bunk was probably the cause.\n"
+                        "- Share this result below - it helps rate this bunk for everyone.")
+        if cause != "Normal":
             extra = r.km_driven / mine - r.km_driven / expected
-            st.markdown(f"💸 This tank cost you about **₹{extra * PRICE:.0f} more** than it should have.")
+            approx = "" if meta["price_given"] else " (at about ₹105/litre)"
+            st.markdown(f"💸 This tank cost you about **₹{extra * r.price_per_litre:.0f} more** than it should have{approx}.")
 
         if r.fuel_type == "E20":
             st.info(f"ℹ️ E20 petrol by itself lowers mileage by about **{e20_effect(row):.0f}%** on a vehicle like yours. "
@@ -203,21 +246,37 @@ with tab_check:
                     "(all kinds of riding mixed together).")
 
         if st.button("👍 Share this result to help other riders (anonymous)"):
+            bunk_id = r.bunk_id
+            if meta["new_bunk"]:
+                name, area = meta["new_bunk"]
+                loc = geocode(name, area, meta["city"])
+                bunk_id = f"B{1 + max(int(b[1:]) for b in all_bunks.bunk_id):02d}"
+                pd.DataFrame([{"bunk_id": bunk_id, "bunk_name": name, "area": area, "city": meta["city"],
+                               "lat": loc[0] if loc else None, "lon": loc[1] if loc else None,
+                               "true_quality": "Unknown"}]).to_csv(BUNKS_CSV, mode="a", header=False, index=False)
             cols = pd.read_csv(FILLS_CSV, nrows=0).columns
-            row.assign(cause="Unknown", date=row.date.dt.date)[cols].to_csv(FILLS_CSV, mode="a", header=False, index=False)
+            (row.assign(bunk_id=bunk_id, cause="Unknown", date=row.date.dt.date)[cols]
+             .to_csv(FILLS_CSV, mode="a", header=False, index=False))
             get_data.clear()
+            st.session_state.pop("result", None)
             st.success("Thanks! Your result now counts towards this bunk's rating.")
 
 # ================================================================ BUNKS
 with tab_bunks:
     st.subheader("Petrol bunks near you")
-    st.write("Each bunk is rated from the mileage that riders got after filling there.")
-    areas = ["All areas"] + sorted(rated.area.unique())
-    area = st.selectbox("Area", areas)
-    show = rated if area == "All areas" else rated[rated.area == area]
+    st.write(f"Each bunk is rated from the mileage that riders got after filling there "
+             f"(a bunk needs at least {MIN_FILLS} reports to get a rating).")
+    a, b = st.columns(2)
+    cities = sorted(rated.city.dropna().unique())
+    pick_city = a.selectbox("City", cities, index=cities.index("Hyderabad") if "Hyderabad" in cities else 0)
+    in_city = rated[rated.city == pick_city]
+    area = b.selectbox("Area", ["All areas"] + sorted(in_city.area.unique()))
+    show = in_city if area == "All areas" else in_city[in_city.area == area]
+
     colors = {"Good": "#2ca02c", "Average": "#2ca02c", "Suspicious": "#d62728"}
-    st.map(show.assign(color=show.rating.map(colors), size=300),
-           latitude="lat", longitude="lon", color="color", size="size", zoom=10)
+    pins = show.dropna(subset=["lat", "lon"])
+    st.map(pins.assign(color=pins.rating.map(colors), size=250),
+           latitude="lat", longitude="lon", color="color", size="size", zoom=11 if area == "All areas" else 13)
     st.markdown("🟢 Riders get normal mileage &nbsp;&nbsp; 🔴 Many riders got much lower mileage here")
 
     table = show.sort_values("avg_drop", ascending=False).assign(
@@ -225,8 +284,8 @@ with tab_bunks:
         **{"Riders' mileage here": lambda d: d.avg_drop.map(
             lambda x: f"{x:.0f}% lower than normal" if x > 3 else "Normal")},
         Reports=lambda d: d.fills)
-    st.dataframe(table[["bunk_name", "Rating", "Riders' mileage here", "Reports"]]
-                 .rename(columns={"bunk_name": "Petrol bunk"}), hide_index=True, width="stretch")
+    st.dataframe(table[["bunk_name", "area", "Rating", "Riders' mileage here", "Reports"]]
+                 .rename(columns={"bunk_name": "Petrol bunk", "area": "Area"}), hide_index=True, width="stretch")
     st.caption("Ratings come from riders' mileage, not a laboratory test of the fuel. A red bunk is "
                "'worth checking', not proof of anything. Sample data: bunk names are made up for this demo.")
 
@@ -234,19 +293,19 @@ with tab_bunks:
 with tab_how:
     st.subheader("How FuelTruth works")
     st.markdown("""
-**1. You give two numbers** - km on the trip meter and litres filled.
+**1. You give two numbers** - km driven and litres filled.
 We divide them to get your mileage (km per litre).
 
 **2. We work out what your vehicle *should* give.**
-FuelTruth has learned from hundreds of fills of different vehicles how much mileage changes with
+FuelTruth has learned from thousands of fills of different vehicles how much mileage changes with
 the vehicle model, its age, E20 petrol, city traffic and carrying a pillion. So it knows, for example,
-that a 6-year-old Activa in city traffic on E20 should give about 38-40 km/l.
+that a 6-year-old Activa in city traffic on E20 should give about 36-40 km/l.
 
 **3. If yours is clearly lower, we find out why.** It's like asking two questions:
 - *Did other riders also get low mileage at the same bunk?* → probably **the petrol**.
 - *Is it only you, everywhere?* → probably **your vehicle** (service, tyre air).
 
-**4. Every shared result makes the bunk ratings better** for everyone.
+**4. Every shared result makes the bunk ratings better** for everyone - in any city.
 """)
     st.markdown("**How much does E20 itself reduce mileage?** (learned from the data)")
     X = fills[EXP_NUM + EXP_CAT]

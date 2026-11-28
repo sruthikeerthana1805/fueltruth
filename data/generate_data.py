@@ -1,7 +1,7 @@
 """
 FuelTruth - sample data generator
 ---------------------------------
-Creates a realistic SIMULATED dataset of fuel-fill logs so the project can be
+Creates a realistic SIMULATED dataset of fuel-fill logs (6 Indian cities) so the project can be
 built and demoed before real users start logging.
 
 Replace / extend data/fill_logs.csv with REAL logs from friends & family
@@ -21,8 +21,13 @@ How the simulation works (the "hidden truth" the ML has to discover):
 Run:  python data/generate_data.py
 """
 import os
+import sys
+
 import numpy as np
 import pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from places import SAMPLE_AREAS  # noqa: E402
 
 RNG = np.random.default_rng(42)
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,38 +48,27 @@ VEHICLES = [
     ("Car", "Tata Nexon", 1199, 16),
 ]
 
-AREAS = {  # Hyderabad areas with approx. coordinates
-    "Kukatpally": (17.4948, 78.3996), "Ameerpet": (17.4375, 78.4482),
-    "Madhapur": (17.4483, 78.3915), "Secunderabad": (17.4399, 78.4983),
-    "LB Nagar": (17.3457, 78.5522), "Dilsukhnagar": (17.3688, 78.5247),
-    "Miyapur": (17.4968, 78.3614), "Bachupally": (17.5449, 78.3640),
-    "Uppal": (17.4058, 78.5591), "Mehdipatnam": (17.3959, 78.4312),
-}
-
-N_BUNKS = 30
-BAD_BUNKS = 4          # bunks giving bad/short fuel (hidden truth)
-N_USERS = 70
+BUNKS_PER_AREA = 2     # 33 areas x 2 = 66 bunks in 6 cities
+BAD_BUNKS = 8          # bunks giving bad/short fuel (hidden truth)
+N_USERS = 160
 FILLS_PER_USER = (15, 30)
 PRICE = 107.5          # Rs / litre (approx.)
 
 
 def make_bunks():
     rows = []
-    areas = list(AREAS)
-    bad_ids = set(RNG.choice(N_BUNKS, BAD_BUNKS, replace=False))
-    for i in range(N_BUNKS):
-        area = areas[i % len(areas)]
-        lat, lon = AREAS[area]
-        rows.append({
-            "bunk_id": f"B{i+1:02d}",
-            "bunk_name": f"{area} Fuel Station {i // len(areas) + 1}",
-            "area": area,
-            "lat": round(lat + RNG.normal(0, 0.008), 5),
-            "lon": round(lon + RNG.normal(0, 0.008), 5),
-            # hidden truth - ONLY used to check if K-Means found the right bunks
-            "true_quality": "Bad" if i in bad_ids else "Good",
-        })
-    return pd.DataFrame(rows)
+    for city, areas in SAMPLE_AREAS.items():
+        for area, (lat, lon) in areas.items():
+            for k in range(1, BUNKS_PER_AREA + 1):
+                rows.append({"bunk_id": f"B{len(rows) + 1:02d}", "bunk_name": f"{area} Fuel Station {k}",
+                             "area": area, "city": city,
+                             "lat": round(lat + RNG.normal(0, 0.006), 5),
+                             "lon": round(lon + RNG.normal(0, 0.006), 5)})
+    bunks = pd.DataFrame(rows)
+    bad = RNG.choice(len(bunks), BAD_BUNKS, replace=False)
+    # hidden truth - ONLY used to check if K-Means found the right bunks
+    bunks["true_quality"] = np.where(bunks.index.isin(bad), "Bad", "Good")
+    return bunks
 
 
 def make_fills(bunks):
@@ -83,10 +77,12 @@ def make_fills(bunks):
     for u in range(1, N_USERS + 1):
         vtype, model, cc, base = VEHICLES[RNG.integers(len(VEHICLES))]
         year = int(RNG.integers(2014, 2026))
-        home = RNG.choice(list(AREAS))
-        # each user mostly uses 2-3 bunks near home, sometimes others
-        near = bunks[bunks.area == home].bunk_id.tolist()
-        favourites = near + list(RNG.choice(bunks.bunk_id, 2, replace=False))
+        city = RNG.choice(list(SAMPLE_AREAS))
+        in_city = bunks[bunks.city == city]
+        home = RNG.choice(in_city.area.unique())
+        # each user mostly uses the bunks near home, sometimes others in the same city
+        near = in_city[in_city.area == home].bunk_id.tolist()
+        favourites = near + list(RNG.choice(in_city.bunk_id, 2, replace=False))
         style_pref = RNG.choice(["City", "Mixed", "Highway"], p=[0.55, 0.3, 0.15])
         careful = RNG.random() < 0.6          # services vehicle on time?
         tank = 45 if vtype == "Car" else (5.5 if vtype == "Scooter" else 11)
@@ -100,7 +96,7 @@ def make_fills(bunks):
             months_service += gap / 30
             if months_service > (6 if careful else 12) and RNG.random() < 0.5:
                 months_service = 0           # got serviced
-            bunk = RNG.choice(favourites) if RNG.random() < 0.8 else RNG.choice(bunks.bunk_id)
+            bunk = RNG.choice(favourites) if RNG.random() < 0.8 else RNG.choice(in_city.bunk_id)
             fuel = "E20" if date >= pd.Timestamp("2026-04-01") else RNG.choice(["E10", "E20"], p=[0.4, 0.6])
             if RNG.random() < 0.08:
                 fuel = "Premium"
